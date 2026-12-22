@@ -42,7 +42,9 @@ jest.mock('../../../stores/Stores', () => ({
     notesStore: {}
 }));
 // draw the ring at once
-jest.mock('./form/AnimatedEntry', () => ({ useReduceMotion: () => true }));
+jest.mock('./form/AnimatedEntry', () => ({
+    useReduceMotion: jest.fn(() => true)
+}));
 
 import { BudgetRenewalType } from '../../../models/NWCConnection';
 import BudgetDonut, { renewalText } from './BudgetDonut';
@@ -123,6 +125,24 @@ describe('BudgetDonut', () => {
         expect(screen.getByText('65%').props.style).toContainEqual({
             color: 'text'
         });
+    });
+
+    it('keeps the ring empty until it knows whether to animate', async () => {
+        const { useReduceMotion } = jest.requireMock('./form/AnimatedEntry');
+        useReduceMotion.mockReturnValue(undefined);
+        try {
+            const { rerender } = await render(<BudgetDonut {...props} />);
+            expect(
+                screen.queryByTestId('ring:success:transparent:30')
+            ).toBeNull();
+            useReduceMotion.mockReturnValue(true);
+            await rerender(<BudgetDonut {...props} />);
+            expect(
+                screen.getByTestId('ring:success:transparent:30')
+            ).toBeTruthy();
+        } finally {
+            useReduceMotion.mockReturnValue(true);
+        }
     });
 
     it('hides Pending when nothing is pending', async () => {

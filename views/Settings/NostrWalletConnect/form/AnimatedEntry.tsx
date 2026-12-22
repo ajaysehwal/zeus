@@ -3,14 +3,17 @@ import { AccessibilityInfo, Animated, Easing } from 'react-native';
 
 const DURATION_MS = 220;
 
-/** Whether the system asks for less motion. */
-export function useReduceMotion(): boolean {
-    const [reduceMotion, setReduceMotion] = useState(false);
+/**
+ * Whether the system asks for less motion; undefined until it has answered,
+ * just after the first render.
+ */
+export function useReduceMotion(): boolean | undefined {
+    const [reduceMotion, setReduceMotion] = useState<boolean>();
     useEffect(() => {
         let mounted = true;
         AccessibilityInfo.isReduceMotionEnabled?.()
             .then((enabled) => mounted && setReduceMotion(enabled))
-            .catch(() => {});
+            .catch(() => mounted && setReduceMotion(false));
         const subscription = AccessibilityInfo.addEventListener?.(
             'reduceMotionChanged',
             setReduceMotion
@@ -56,7 +59,9 @@ export default function AnimatedEntry({
             toValue: 1,
             duration: DURATION_MS,
             easing: Easing.out(Easing.cubic),
-            useNativeDriver: true
+            // on the native thread the content was once left invisible after
+            // the animation, with nothing to bring it back
+            useNativeDriver: false
         });
         animation.start();
         return () => animation.stop();

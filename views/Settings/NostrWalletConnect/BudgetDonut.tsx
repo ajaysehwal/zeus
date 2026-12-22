@@ -182,9 +182,11 @@ export default function BudgetDonut({
             ? healthColor
             : themeColor('text');
     const [, spent, pending] = segments;
-    // the ring is drawn from empty when it first shows, unless the system
-    // asks for less motion
-    const duration = useReduceMotion() ? 0 : DRAW_MS;
+    // The ring is drawn from empty when it first shows, unless the system
+    // asks for less motion. It stays empty until that is known.
+    const reduceMotion = useReduceMotion();
+    const canDraw = reduceMotion !== undefined;
+    const duration = canDraw && !reduceMotion ? DRAW_MS : 0;
 
     const remainingLabel = localeString(
         'views.Settings.NostrWalletConnect.budgetRemainingLabel'
@@ -216,7 +218,11 @@ export default function BudgetDonut({
                         testID="budget-pending-ring"
                     >
                         <Ring
-                            value={(spent.fraction + pending.fraction) * 100}
+                            value={
+                                canDraw
+                                    ? (spent.fraction + pending.fraction) * 100
+                                    : 0
+                            }
                             color={healthColor}
                             duration={duration}
                         />
@@ -224,7 +230,7 @@ export default function BudgetDonut({
                 )}
                 <View style={styles.layer}>
                     <Ring
-                        value={spent.fraction * 100}
+                        value={canDraw ? spent.fraction * 100 : 0}
                         color={healthColor}
                         duration={duration}
                     />
