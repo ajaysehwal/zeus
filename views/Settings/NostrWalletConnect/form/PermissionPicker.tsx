@@ -110,11 +110,15 @@ function PermissionRow({
                 nested={nested}
                 divider={divider}
                 control={
-                    <Switch
-                        value={value}
-                        onValueChange={onPress}
-                        disabled={disabled}
-                    />
+                    // the row is the switch for screen readers: without
+                    // this TalkBack stops on both
+                    <View importantForAccessibility="no-hide-descendants">
+                        <Switch
+                            value={value}
+                            onValueChange={onPress}
+                            disabled={disabled}
+                        />
+                    </View>
                 }
             />
         </TouchableOpacity>

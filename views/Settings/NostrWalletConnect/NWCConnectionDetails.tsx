@@ -500,7 +500,10 @@ export default class NWCConnectionDetails extends React.Component<
                                         />
                                     )}
 
-                                    {connection.maxAmountSats ? (
+                                    {(connection.hasBudgetLimit ||
+                                        connection.hasPermission(
+                                            'make_invoice'
+                                        )) && (
                                         <KeyValue
                                             keyValue={localeString(
                                                 'views.Settings.NostrWalletConnect.totalReceived'
@@ -515,27 +518,7 @@ export default class NWCConnectionDetails extends React.Component<
                                                 />
                                             }
                                         />
-                                    ) : null}
-
-                                    {!connection.maxAmountSats &&
-                                        connection.hasPermission(
-                                            'make_invoice'
-                                        ) && (
-                                            <KeyValue
-                                                keyValue={localeString(
-                                                    'views.Settings.NostrWalletConnect.totalReceived'
-                                                )}
-                                                value={
-                                                    <Amount
-                                                        credit
-                                                        sats={
-                                                            connection.totalReceivedActivitySats
-                                                        }
-                                                        toggleable
-                                                    />
-                                                }
-                                            />
-                                        )}
+                                    )}
 
                                     <KeyValue
                                         keyValue={localeString(

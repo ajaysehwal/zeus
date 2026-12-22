@@ -737,8 +737,7 @@ const styles = StyleSheet.create({
     },
     connectionHeader: {
         flexDirection: 'row',
-        alignItems: 'center',
-        gap: 8
+        alignItems: 'center'
     },
     connectionName: {
         fontSize: 16,
@@ -746,9 +745,13 @@ const styles = StyleSheet.create({
         fontWeight: '600',
         flex: 1
     },
+    // wraps, and leaves room for the name; a Tag has its own left margin
     tags: {
         flexDirection: 'row',
-        gap: 4
+        flexWrap: 'wrap',
+        justifyContent: 'flex-end',
+        maxWidth: '65%',
+        rowGap: 4
     },
     filterButtonText: {
         fontSize: 13,
