@@ -19,6 +19,7 @@ import { ErrorMessage } from '../../../components/SuccessErrorMessage';
 
 import { themeColor } from '../../../utils/ThemeUtils';
 import { localeString } from '../../../utils/LocaleUtils';
+import { getRawAmountFromSats } from '../../../utils/AmountUtils';
 import BackendUtils from '../../../utils/BackendUtils';
 import * as Form from '../../../utils/NWCConnectionFormUtils';
 import {
@@ -80,6 +81,8 @@ interface AddOrEditNWCConnectionState {
     maxBudgetSats: number;
     maxBudgetSource: 'lightning' | 'cashu';
     error: string;
+    // the edited connection is being loaded
+    loading: boolean;
     // step 1 is being checked (name in use, relay reachable)
     checking: boolean;
     saving: boolean;
@@ -109,6 +112,7 @@ export default class AddOrEditNWCConnection extends React.Component<
         maxBudgetSats: 0,
         maxBudgetSource: 'lightning',
         error: '',
+        loading: this.isEdit,
         checking: false,
         saving: false
     };
@@ -120,6 +124,7 @@ export default class AddOrEditNWCConnection extends React.Component<
     // set synchronously, unlike state.checking: a second tap on Next before
     // the next render must not move on a step again
     private advancing = false;
+    private maxBudgetRefresh?: Promise<void>;
 
     get isEdit(): boolean {
         return !!this.props.route.params?.isEdit;
@@ -161,12 +166,40 @@ export default class AddOrEditNWCConnection extends React.Component<
     // Loading
 
     loadData = async () => {
-        await this.refreshMaxBudget();
-        const connectionId = this.props.route.params?.connectionId;
-        if (connectionId) await this.loadConnection(connectionId);
+        const maxBudget = this.refreshMaxBudget();
+        if (!this.isEdit) {
+            await maxBudget;
+            return;
+        }
+        // The form shows once both are in: before that it would be the
+        // empty default one, and loading would overwrite what was typed
+        try {
+            await Promise.all([maxBudget, this.loadConnection()]);
+        } catch (e) {
+            this.setState({
+                error:
+                    (e as Error).message ||
+                    localeString(
+                        'stores.NostrWalletConnectStore.error.failedToLoadConnections'
+                    )
+            });
+        } finally {
+            this.setState({ loading: false });
+        }
     };
 
-    refreshMaxBudget = async () => {
+    // Opening the screen loads the balance and fires focus, which asks for
+    // it again: a refresh still running is shared
+    refreshMaxBudget = (): Promise<void> => {
+        if (!this.maxBudgetRefresh) {
+            this.maxBudgetRefresh = this.loadMaxBudget().finally(() => {
+                this.maxBudgetRefresh = undefined;
+            });
+        }
+        return this.maxBudgetRefresh;
+    };
+
+    loadMaxBudget = async () => {
         const { NostrWalletConnectStore } = this.props;
         await NostrWalletConnectStore.loadMaxBudget();
         this.setState({
@@ -175,13 +208,20 @@ export default class AddOrEditNWCConnection extends React.Component<
         });
     };
 
-    loadConnection = async (connectionId: string) => {
-        const { NostrWalletConnectStore } = this.props;
+    loadConnection = async () => {
+        const { NostrWalletConnectStore, route } = this.props;
         await NostrWalletConnectStore.loadConnections();
         const { connection } = NostrWalletConnectStore.getConnection({
-            connectionId
+            connectionId: route.params?.connectionId
         });
-        if (!connection) return;
+        if (!connection) {
+            this.setState({
+                error: localeString(
+                    'stores.NostrWalletConnectStore.error.connectionNotFound'
+                )
+            });
+            return;
+        }
         const form = Form.formFromConnection(connection, DEFAULT_NOSTR_RELAYS);
         this.setState({
             form,
@@ -198,7 +238,9 @@ export default class AddOrEditNWCConnection extends React.Component<
             originalRelayUrl: original ? Form.getRelayUrl(original) : undefined,
             maxBudgetSats,
             originalBudgetSats: original?.budgetSats,
-            originalHasNoBudget: !!original && Form.hasNoBudget(original)
+            originalHasNoBudget: !!original && Form.hasNoBudget(original),
+            originalOnlySignsMessages:
+                !!original && Form.onlySignsMessages(original)
         };
     }
 
@@ -270,18 +312,17 @@ export default class AddOrEditNWCConnection extends React.Component<
         if (input.amount === previous.amount && units === previous.units) {
             return;
         }
-        // fiat digits with no rate convert to 0 sats: say why. An amount
-        // under 1 sat (e.g. in BTC) is not that, it just rounds down to 0.
-        const noRate = Number(input.amount) > 0 && !(Number(satAmount) > 0);
+        // Fiat digits with no rate convert to 0 sats: say why. The rate is
+        // what is checked, as a small fiat amount rounds down to 0 sats too.
+        const rateError =
+            units.startsWith('fiat') && /[1-9]/.test(input.amount)
+                ? getRawAmountFromSats(1, 'fiat').error
+                : undefined;
         this.updateForm((form) => Form.setBudget(form, satAmount), {
             budgetInput: {
                 ...input,
                 units,
-                error: noRate
-                    ? localeString('general.fiatRateNotAvailable')
-                    : input.forceUnit
-                    ? input.error
-                    : undefined
+                error: rateError || (input.forceUnit ? input.error : undefined)
             }
         });
     };
@@ -386,11 +427,19 @@ export default class AddOrEditNWCConnection extends React.Component<
         }
         if (step === 'connection') {
             this.setState({ checking: true, error: '' });
-            const checkError = await checkConnectionDetails(this.state.form, {
-                connectionId: this.props.route.params?.connectionId,
-                original: this.state.original
-            });
-            this.setState({ checking: false });
+            let checkError: string | undefined;
+            try {
+                checkError = await checkConnectionDetails(this.state.form, {
+                    connectionId: this.props.route.params?.connectionId,
+                    original: this.state.original
+                });
+            } catch (e) {
+                checkError =
+                    (e as Error).message || localeString('general.error');
+            } finally {
+                // whatever happened, the form must not stay locked
+                this.setState({ checking: false });
+            }
             if (checkError) {
                 this.showError(checkError);
                 return;
@@ -602,7 +651,7 @@ export default class AddOrEditNWCConnection extends React.Component<
 
     render() {
         const { navigation } = this.props;
-        const { error, saving, checking } = this.state;
+        const { error, loading, original, saving, checking } = this.state;
         const button = this.getButton();
 
         return (
@@ -649,12 +698,17 @@ export default class AddOrEditNWCConnection extends React.Component<
                     {!!error && (
                         <ErrorMessage
                             message={error}
-                            dismissable
+                            // with no connection to edit, it is all there is
+                            dismissable={!this.isEdit || !!original}
                             onPress={() => this.setState({ error: '' })}
                         />
                     )}
-                    {this.isEdit ? (
-                        this.renderEdit()
+                    {loading ? (
+                        <View style={styles.loadingConnection}>
+                            <LoadingIndicator />
+                        </View>
+                    ) : this.isEdit ? (
+                        !!original && this.renderEdit()
                     ) : (
                         <AnimatedEntry
                             animationKey={this.currentStep}
@@ -692,5 +746,9 @@ const styles = StyleSheet.create({
     },
     loading: {
         marginRight: 10
+    },
+    loadingConnection: {
+        paddingVertical: 40,
+        alignItems: 'center'
     }
 });

@@ -59,7 +59,10 @@ jest.mock('../../../components/Pill', () => {
         </Pressable>
     );
 });
-jest.mock('../../../components/LoadingIndicator', () => () => null);
+jest.mock('../../../components/LoadingIndicator', () => {
+    const { Text } = require('react-native');
+    return () => <Text>loading</Text>;
+});
 jest.mock('../../../components/DropdownSetting', () => () => null);
 jest.mock('../../../components/SuccessErrorMessage', () => ({
     ErrorMessage: ({ message }: any) => {
@@ -168,10 +171,12 @@ const STEP = (n: number, total: number, step: string) =>
 
 const setup = async ({
     edit,
-    existingNames = []
+    existingNames = [],
+    store = {}
 }: {
     edit?: Record<string, any>;
     existingNames?: string[];
+    store?: Record<string, any>;
 } = {}) => {
     const ModalStore = { toggleInfoModal: jest.fn() };
     const listeners: Record<string, () => void> = {};
@@ -222,7 +227,8 @@ const setup = async ({
                     ? { id: 'other', name: connectionName }
                     : undefined
             })
-        )
+        ),
+        ...store
     };
     // the save helpers use the app's store
     jest.requireMock('../../../stores/Stores').nostrWalletConnectStore =
@@ -273,7 +279,7 @@ describe('AddOrEditNWCConnection creating a paying connection', () => {
         ).toBeTruthy();
         expect(screen.getByText(STEP(2, 3, 'budget'))).toBeTruthy();
 
-        await press('pick:10,000');
+        await press('pick:10,000 general.sats');
         await press(NEXT);
         expect(screen.getByText(STEP(3, 3, 'review'))).toBeTruthy();
         // a connection that can pay says it pays without asking
@@ -303,7 +309,7 @@ describe('AddOrEditNWCConnection creating a paying connection', () => {
         const { navigation } = await setup();
         await typeName('My app');
         await press(NEXT);
-        await press('pick:10,000');
+        await press('pick:10,000 general.sats');
         await press(NEXT);
 
         await press('header-back');
@@ -339,7 +345,11 @@ describe('AddOrEditNWCConnection creating a paying connection', () => {
         expect(screen.getByText(STEP(2, 3, 'budget'))).toBeTruthy();
     });
 
-    it('does not blame the fiat rate for an amount under 1 sat', async () => {
+    it('blames the fiat rate only when there is none', async () => {
+        const { unitsStore, settingsStore, fiatStore } = jest.requireMock(
+            '../../../stores/Stores'
+        );
+        const NO_RATE = 'general.fiatRateNotAvailable';
         await setup();
         await typeName('My app');
         await press(NEXT);
@@ -347,10 +357,30 @@ describe('AddOrEditNWCConnection creating a paying connection', () => {
             act(async () => {
                 (global as any).lastAmountInput.onAmountChange(amount, sats);
             });
-        await change('0.000000005', 0.5);
-        expect(screen.queryByText('general.fiatRateNotAvailable')).toBeNull();
-        await change('5', 0);
-        expect(screen.getByText('general.fiatRateNotAvailable')).toBeTruthy();
+        // not in fiat, so not about a rate
+        await change('0.4', 0);
+        expect(screen.queryByText(NO_RATE)).toBeNull();
+
+        unitsStore.units = 'fiat';
+        settingsStore.settings.fiat = 'VND';
+        fiatStore.fiatRates = [{ code: 'VND', rate: 2_500_000_000 }];
+        fiatStore.getSymbol = () => ({ symbol: '₫' });
+        try {
+            // under half a sat, but there is a rate
+            await change('1', 0);
+            expect(screen.queryByText(NO_RATE)).toBeNull();
+
+            fiatStore.fiatRates = [];
+            await change('5,00', 0);
+            expect(screen.getByText(NO_RATE)).toBeTruthy();
+            await change('0', 0);
+            expect(screen.queryByText(NO_RATE)).toBeNull();
+        } finally {
+            unitsStore.units = 'sats';
+            delete settingsStore.settings.fiat;
+            delete fiatStore.fiatRates;
+            delete fiatStore.getSymbol;
+        }
     });
 
     it('takes a unit change with the same digits as a new budget', async () => {
@@ -410,7 +440,7 @@ describe('AddOrEditNWCConnection creating a paying connection', () => {
         // nothing to sum up without an amount
         expect(screen.queryByText(/budgetSummary/)).toBeNull();
 
-        await press('pick:10,000');
+        await press('pick:10,000 general.sats');
         expect(
             screen.getByText(`${NWC}.budgetSummary.never:10,000 general.sats`)
         ).toBeTruthy();
@@ -430,7 +460,7 @@ describe('AddOrEditNWCConnection creating a paying connection', () => {
         await setup();
         await typeName('My app');
         await press(NEXT);
-        await press('pick:10,000');
+        await press('pick:10,000 general.sats');
         // in sats with no fiat, there is no other unit worth showing
         expect(screen.queryByText(/^equivalent:/)).toBeNull();
         unitsStore.units = 'BTC';
@@ -456,7 +486,7 @@ describe('AddOrEditNWCConnection creating a paying connection', () => {
             await setup();
             await typeName('My app');
             await press(NEXT);
-            await press('pick:10,000');
+            await press('pick:10,000 general.sats');
             expect(screen.getByText('equivalent:fiat:10000')).toBeTruthy();
             // Amount draws the ≈ in front of a fiat amount itself
             expect(screen.queryByText(/^≈/)).toBeNull();
@@ -472,7 +502,7 @@ describe('AddOrEditNWCConnection creating a paying connection', () => {
         );
         await typeName('My app');
         await press(NEXT);
-        await press('pick:10,000');
+        await press('pick:10,000 general.sats');
         await press(NEXT);
         const nameRow = () =>
             screen.getByLabelText(`${NWC}.connectionName: My app`);
@@ -498,7 +528,7 @@ describe('AddOrEditNWCConnection turning paying off and on', () => {
         await setup();
         await typeName('My app');
         await press(NEXT);
-        await press('pick:10,000');
+        await press('pick:10,000 general.sats');
         expect(screen.getByText('amount:10000')).toBeTruthy();
 
         await press('header-back');
@@ -579,6 +609,22 @@ describe('AddOrEditNWCConnection permission switches', () => {
 });
 
 describe('AddOrEditNWCConnection connection step checks', () => {
+    it('unlocks the form when a check fails unexpectedly', async () => {
+        await setup();
+        await typeName('My app');
+        const spy = jest
+            .spyOn(SaveUtils, 'checkConnectionDetails')
+            .mockRejectedValueOnce(new Error('offline'));
+        try {
+            await press(NEXT);
+        } finally {
+            spy.mockRestore();
+        }
+        expect(screen.getByText('error:offline')).toBeTruthy();
+        await press(NEXT);
+        expect(screen.getByText(STEP(2, 3, 'budget'))).toBeTruthy();
+    });
+
     it('stays on step 1 without a name', async () => {
         await setup();
         await press(NEXT);
@@ -604,6 +650,60 @@ describe('AddOrEditNWCConnection connection step checks', () => {
 });
 
 describe('AddOrEditNWCConnection editing', () => {
+    it('shows no form until the connection and the balance are loaded', async () => {
+        let loaded: () => void = () => undefined;
+        const loadMaxBudget = jest.fn(
+            () => new Promise<void>((resolve) => (loaded = resolve))
+        );
+        const { listeners } = await setup({
+            edit: {},
+            store: { loadMaxBudget }
+        });
+        expect(screen.getByText('loading')).toBeTruthy();
+        expect(screen.queryByLabelText(NAME_INPUT)).toBeNull();
+
+        // the focus event of opening the screen shares the first load
+        await act(async () => listeners.focus());
+        expect(loadMaxBudget).toHaveBeenCalledTimes(1);
+
+        await act(async () => loaded());
+        expect(screen.queryByText('loading')).toBeNull();
+        expect(screen.getByLabelText(NAME_INPUT).props.value).toBe('Test');
+
+        // coming back later loads it again
+        await act(async () => listeners.focus());
+        expect(loadMaxBudget).toHaveBeenCalledTimes(2);
+    });
+
+    it('says when the connection is not found', async () => {
+        await setup({
+            edit: {},
+            store: { getConnection: () => ({ connection: undefined }) }
+        });
+        expect(
+            screen.getByText(
+                'error:stores.NostrWalletConnectStore.error.connectionNotFound'
+            )
+        ).toBeTruthy();
+        expect(screen.queryByText('loading')).toBeNull();
+        expect(screen.queryByLabelText(NAME_INPUT)).toBeNull();
+    });
+
+    it('renames a connection that can only sign messages', async () => {
+        const { NostrWalletConnectStore } = await setup({
+            edit: { permissions: ['sign_message'] }
+        });
+        await typeName('Renamed');
+        await press(UPDATE);
+        expect(NostrWalletConnectStore.updateConnection).toHaveBeenCalledWith(
+            'id',
+            expect.objectContaining({
+                name: 'Renamed',
+                permissions: ['sign_message']
+            })
+        );
+    });
+
     it('shows every section on one page, without steps', async () => {
         await setup({
             edit: {
@@ -665,8 +765,8 @@ describe('AddOrEditNWCConnection editing', () => {
                 maxAmountSats: 1_000_000
             }
         });
-        await press('pick:10,000');
-        await press('pick:1,000,000');
+        await press('pick:10,000 general.sats');
+        await press('pick:1,000,000 general.sats');
         expect(screen.getByText('amount:1000000')).toBeTruthy();
     });
 

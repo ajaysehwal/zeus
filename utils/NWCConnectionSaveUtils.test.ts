@@ -121,6 +121,16 @@ describe('saveConnection', () => {
         );
     });
 
+    it('still says something when creating fails without an error', async () => {
+        store({
+            createConnection: jest.fn(async () => undefined),
+            errorMessage: ''
+        });
+        await expect(saveConnection(form(), {})).rejects.toThrow(
+            'stores.NostrWalletConnectStore.error.failedToCreateConnection'
+        );
+    });
+
     it('updates an edited connection, with no new URL unless the relay changed', async () => {
         const s = store();
         expect(await saveConnection(form(), { connectionId: 'mine' })).toEqual({

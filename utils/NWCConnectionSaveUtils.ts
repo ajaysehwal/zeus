@@ -97,8 +97,12 @@ export async function saveConnection(
         buildConnectionParams(form, { isEdit: false })
     );
     if (!nostrUrl) {
-        // the store sets errorMessage when it fails
-        throw new Error(nostrWalletConnectStore.errorMessage || '');
+        throw new Error(
+            nostrWalletConnectStore.errorMessage ||
+                localeString(
+                    'stores.NostrWalletConnectStore.error.failedToCreateConnection'
+                )
+        );
     }
     return {
         connectionId: nostrWalletConnectStore.connections[0].id,

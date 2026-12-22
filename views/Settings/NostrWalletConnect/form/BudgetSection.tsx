@@ -203,7 +203,7 @@ export default function BudgetSection(props: BudgetSectionProps) {
                                 return (
                                     <Pill
                                         key={pick}
-                                        title={numberWithCommas(pick)}
+                                        title={sats(pick)}
                                         width="31%"
                                         height={36}
                                         borderWidth={1}

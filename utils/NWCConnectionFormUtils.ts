@@ -89,6 +89,9 @@ export interface FormContext {
     // the edited connection can pay with no budget (saved before a budget
     // was required): it can be edited and kept that way
     originalHasNoBudget?: boolean;
+    // the edited connection can only sign messages (saved before a wallet
+    // permission was required): it can be edited and kept that way
+    originalOnlySignsMessages?: boolean;
 }
 
 const DEFAULT_EXPIRY_PRESET_INDEX = 0; // 1 week
@@ -186,6 +189,11 @@ export const isValidRelayUrl = (url: string, context: FormContext) =>
     (!!context.originalRelayUrl && url === context.originalRelayUrl) ||
     ValidationUtils.isValidNwcServiceRelayUrl(url);
 
+/** Whether Sign Message is the only permission. */
+export const onlySignsMessages = (form: NWCConnectionForm): boolean =>
+    form.permissions.includes('sign_message') &&
+    NostrConnectUtils.withoutSignMessage(form.permissions).length === 0;
+
 /**
  * Why step 1 (name, relay, permissions) cannot be left, or undefined when
  * it can. Duplicate names and an unreachable relay need the store and the
@@ -208,8 +216,12 @@ export const getConnectionError = (
             );
         }
     }
-    // Sign Message is an add-on: it needs a wallet permission with it
-    if (NostrConnectUtils.withoutSignMessage(form.permissions).length === 0) {
+    // Sign Message is an add-on: it needs a wallet permission with it,
+    // unless the connection was already saved without one
+    if (
+        NostrConnectUtils.withoutSignMessage(form.permissions).length === 0 &&
+        !(context.originalOnlySignsMessages && onlySignsMessages(form))
+    ) {
         return localeString(
             'views.Settings.NostrWalletConnect.validation.permissionsRequired'
         );
