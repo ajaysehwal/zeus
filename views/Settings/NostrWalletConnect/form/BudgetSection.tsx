@@ -49,7 +49,9 @@ export const budgetInputFromSats = (
             : {
                   amount: '',
                   forceUnit: previous?.forceUnit,
-                  error: previous?.error
+                  // only the reason the input is pinned to sats outlives
+                  // the amount it was shown for
+                  error: previous?.forceUnit ? previous.error : undefined
               };
     return { ...input, units: budgetUnits(input.forceUnit) };
 };
@@ -206,6 +208,9 @@ export default function BudgetSection(props: BudgetSectionProps) {
                                         title={sats(pick)}
                                         width="31%"
                                         height={36}
+                                        // larger text or a longer word for
+                                        // sats would wrap and be cut off
+                                        shrinkToFit
                                         borderWidth={1}
                                         borderColor={
                                             selected

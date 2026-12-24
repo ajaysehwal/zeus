@@ -438,9 +438,9 @@ export default class NWCConnectionDetails extends React.Component<
                             showsVerticalScrollIndicator={false}
                         >
                             <View>
-                                {connection.maxAmountSats ? (
+                                {connection.hasBudgetLimit ? (
                                     <BudgetDonut
-                                        limitSats={connection.maxAmountSats}
+                                        limitSats={connection.maxAmountSats!}
                                         spentSats={connection.totalSpendSats}
                                         pendingSats={
                                             connection.pendingSpendSats

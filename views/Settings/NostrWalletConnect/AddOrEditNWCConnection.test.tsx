@@ -524,6 +524,36 @@ describe('AddOrEditNWCConnection creating a paying connection', () => {
 });
 
 describe('AddOrEditNWCConnection turning paying off and on', () => {
+    it('drops the missing rate message with the amount it was about', async () => {
+        const { unitsStore, settingsStore, fiatStore } = jest.requireMock(
+            '../../../stores/Stores'
+        );
+        const NO_RATE = 'general.fiatRateNotAvailable';
+        await setup();
+        await typeName('My app');
+        await press(NEXT);
+        unitsStore.units = 'fiat';
+        settingsStore.settings.fiat = 'USD';
+        fiatStore.fiatRates = [];
+        try {
+            await act(async () => {
+                (global as any).lastAmountInput.onAmountChange('5', 0);
+            });
+            expect(screen.getByText(NO_RATE)).toBeTruthy();
+
+            await press('header-back');
+            await pickAccess(`${NWC}.readOnly`);
+            await pickAccess(`${NWC}.walletAccess`);
+            await press(NEXT);
+            expect(screen.getByText('amount:')).toBeTruthy();
+            expect(screen.queryByText(NO_RATE)).toBeNull();
+        } finally {
+            unitsStore.units = 'sats';
+            delete settingsStore.settings.fiat;
+            delete fiatStore.fiatRates;
+        }
+    });
+
     it('clears the amount input with the budget', async () => {
         await setup();
         await typeName('My app');

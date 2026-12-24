@@ -111,8 +111,11 @@ function PermissionRow({
                 divider={divider}
                 control={
                     // the row is the switch for screen readers: without
-                    // this TalkBack stops on both
-                    <View importantForAccessibility="no-hide-descendants">
+                    // this TalkBack and VoiceOver can stop on both
+                    <View
+                        importantForAccessibility="no-hide-descendants"
+                        accessibilityElementsHidden
+                    >
                         <Switch
                             value={value}
                             onValueChange={onPress}
@@ -150,8 +153,7 @@ export default function PermissionPicker({
 }) {
     const isCustom = permissionType === PermissionType.Custom;
     const [customOpen, setCustomOpen] = useState(isCustom);
-    // The edit screen renders the default form before the connection has
-    // loaded, so a custom connection only shows up as Custom after mount
+    // opens it whenever the permissions turn custom while this is shown
     useEffect(() => {
         if (isCustom) setCustomOpen(true);
     }, [isCustom]);

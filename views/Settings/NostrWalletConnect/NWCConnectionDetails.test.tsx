@@ -136,6 +136,8 @@ const buildConnection = (
     hasWarnings: false,
     permissions,
     maxAmountSats: undefined,
+    // as the model works it out
+    hasBudgetLimit: !!overrides.maxAmountSats,
     budgetRenewal: 'never',
     totalSpendSats: 0,
     totalReceivedActivitySats: 2100,
